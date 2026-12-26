@@ -89,13 +89,13 @@ The 32K run completed all 64 batches. Retrieval passed at 2K and 4K and missed a
 - [x] Link the original LoyalAI checkpoint.
 - [x] Link the benchmark tables and source code.
 - [x] Check the public page from an unauthenticated request.
-- [ ] Publish the full context results, including misses.
+- [x] Publish the full context results, including misses.
 - [x] Run Python regression tests.
 - [x] Check shell syntax and Git whitespace.
 - [x] Verify the release file list excludes weights, raw traces and SDK files.
-- [ ] Verify the remote commit and release tag.
-- [ ] Publish a GitHub source release.
-- [ ] Check that the release links work.
+- [x] Verify the remote commit and release tag.
+- [x] Publish a GitHub source release.
+- [x] Check that the release links work.
 - [x] Summarize the fastest supported configuration and remaining risks.
 
 ## 6. Follow-up experiments for another idle window
