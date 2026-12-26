@@ -16,6 +16,8 @@ These checks use a simulated queue. Physical FastRPC transport, multi-worker sch
 
 The [real-row replay](EXPERIMENTS.md#replay-real-projections-before-full-inference) matched upstream on all **800 outputs** in both the CPU graph and the v81 simulator. A separate [Q2_0 comparison](EXPERIMENTS.md#activation-parity-on-the-repacked-model) showed that preserving the weights alone still changed projection outputs. The optional `q2-match` NEON kernel retained the original Q8_K activation format and matched **1,600 of 1,600** sampled outputs.
 
+The [layer 0 CPU check](EXPERIMENTS.md#layer-0-cpu-comparison) carried recurrent state across three token embeddings. Paired NEON, fused Hadamard, their combination and `q2-match` matched the TQ1_0 reference at all eight measured stages. Standard Q2_0 changed the final residual by 0.22–0.48% in relative L2 error.
+
 ## A16 results
 
 The 6,163,839,520-byte GGUF passed the publisher's SHA-256 check. All 8,699,904 sampled weights from 1,200 rows across 400 tensors decoded to exactly the same values after repacking.

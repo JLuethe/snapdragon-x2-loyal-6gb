@@ -115,3 +115,18 @@ Results under `$LOYAL_HOME/benchmarks` include settings, a JSON Lines summary, p
 `python plan.py --format tq1 --budget-mib 1536 --timings measurements.csv` reads a CSV with columns `layer,format,cpu_us,htp_us`. Use one row per measured layer, format tq1 or q2, with combined dense projection times per token under equivalent conditions. Include transfers and mapping costs in HTP time or charge a common extra cost per selected layer with `--overhead-us`. Reserve space for activations and other buffers before choosing the weight budget.
 
 The planner maximizes additive estimated savings across the 64 groups of dense projections under an exact byte budget. It emits JSON with selected tensor names. Other operations and unmeasured groups remain on CPU. It supplies recommendations, not a runtime placement override. No device speeds are assumed.
+
+## Layer 0 CPU comparison
+
+After preflight and conversion, run these checks from the repository root.
+
+```sh
+./check-block.sh
+./check-block.sh --attention
+```
+
+The first command feeds three independent embeddings directly into layer 0's feed-forward block and writes `build/block.csv`. The second runs token IDs 42, 31415 and 123456 in order through recurrent attention and the feed-forward block, writing `build/layer.csv`. Each variant starts with zeros and carries its own convolution history and gated delta network state. Replaying the final embedding with cleared reference state must change both the state and the final residual.
+
+The harness reconstructs layer 0 with the pinned ggml operators on one CPU thread. It compares each stage with the same graph using standard TQ1_0 projections. Any numerical difference fails the check for paired NEON, fused Hadamard, their combination or `q2-match`. Standard Q2_0 differences are recorded because its activation quantization differs. All variants must produce finite values and execute the expected callbacks.
+
+The A16 [feed-forward results](results/ffn0.csv) and [recurrent results](results/layer0.csv) report changed element counts, maximum absolute error, RMS error and the error vector's L2 norm divided by the reference norm. With attention enabled, standard Q2_0 final residual errors were 0.219%, 0.410% and 0.481% respectively. The four optimized variants matched every measured stage. This test shares graph construction across variants, so it cannot independently validate that construction or establish full-model logit parity.
