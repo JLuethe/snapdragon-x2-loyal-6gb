@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 extern "C" int loyal_hvx(float *, const uint8_t *, const uint8_t *, int, int, int);
+#include "dispatch_sim.hpp"
 int main() {
     uint8_t w[6 * 54], x[4 * 292] = {};
     float y[6], ref[6] = {};
@@ -54,4 +55,5 @@ int main() {
     puts("Loyal sample: two 512-weight slices passed");
 #endif
     puts("HVX 3x512, two tokens: 6/6 exact");
+    return dispatch_tests();
 }

@@ -1,12 +1,18 @@
 # Loyal 6GB on Snapdragon X2 Elite
 
-[Conversion, CPU kernels, Hexagon simulator, mapping policy and validation](EXPERIMENTS.md)
+[Build the CPU and Hexagon runtimes, run the simulator and benchmark on an idle device](EXPERIMENTS.md)
 
-CPU experiments on the ASUS Zenbook A16 running ARM64 Linux. The first test checks whether the [Femto Mini](https://github.com/JLuethe/snapdragon-x2-femto-mini) two-bit repacking approach preserves sampled Loyal weights and whether both ARM dot products agree with scalar calculations.
+CPU and Hexagon v81 experiments on the ASUS Zenbook A16 running ARM64 Linux. The first test checks whether the [Femto Mini](https://github.com/JLuethe/snapdragon-x2-femto-mini) two-bit repacking approach preserves sampled Loyal weights and whether both ARM dot products agree with scalar calculations.
 
 [Loyal 6GB](https://huggingface.co/LoyalAI/loyal-6gb) uses dense Qwen35 projections. Its 400 TQ1_0 tensors hold 24,326,963,200 weights. Each 54-byte block stores 256 weights. Four Q2_0 blocks store those same 256 positions in 72 bytes. The streaming converter produced a 7,874,329,120-byte GGUF from the 6.16 GB original. All 24,326,963,200 decoded ternary weights matched before writing. The patched runtime recognized all 400 Q2_0 tensors and initialized a CPU context in simulation mode.
 
 The model requires Loyal's [runtime patch](https://huggingface.co/LoyalAI/loyal-6gb/tree/main/runtime). Its explicit-post transform applies signs after the Hadamard operation. The scripts use the pinned upstream llama.cpp revision and check the archive, patch and GGUF against SHA-256 digests.
+
+## Hexagon v81 integration
+
+The ARM plugin and dedicated DSP library built on the A16. The host solver accepted all 400 ternary matrix shapes for batches of 1, 5 and 512 tokens with simulated resources. Qualcomm’s v81 simulator matched 345 reference outputs across 20 synthetic shapes and passed two 512-weight slices from Loyal. It also checked malformed descriptors, insufficient scratch space and rounding.
+
+These checks use a simulated queue. Physical FastRPC transport, multi-worker scheduling, end-to-end parity and generation speed are still unverified. Run `python bench.py` to preview the benchmark configuration without loading a model.
 
 ## A16 results
 

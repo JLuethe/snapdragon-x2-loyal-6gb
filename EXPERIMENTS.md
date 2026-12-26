@@ -40,19 +40,43 @@ Each command builds the trace tool and runs two sequential greedy CPU decodes. T
 
 The comparator reports maximum absolute error and RMS across all logits at each matching prefix. It fails on nonfinite values, a different token or length, or maximum error above `--atol` (default 0.0001). It stops comparison at the first divergent token. Identical weights can produce different scores because Q2_0 uses Q8_0 activations. Adjust `--prompt`, `--steps` and `--threads` as needed. A process check before each decode covers known local benchmarks only.
 
-## Hexagon v81
+## Hexagon v81 hybrid backend
+
+Build from the pinned runtime with the Qualcomm v81 SDK and Hexagon tools 21.0.04. Set `HEXAGON_SDK_ROOT` and `HEXAGON_TOOLS_ROOT` if they differ from the paths in the scripts. On ARM hosts using x86 tools through QEMU, set `QEMU_LD_PREFIX` and point `SIM_LIBS` to the x86 runtime library directory for the simulator.
 
 ```sh
 ./check-cpu.sh
 ./hvx.sh
 ./rpc/check.sh
+./build-htp.sh
+./backend/check.sh
+python compare.py build
+python -m unittest test_bench test_tools
+python bench.py
 ```
 
-Set `HEXAGON_SDK_ROOT` and `HEXAGON_TOOLS_ROOT` for Qualcomm SDK tools 21.0.04. ARM hosts running the x86 SDK through QEMU also need `QEMU_LD_PREFIX` and may need `SIM_LIBS` pointing to x86 runtime libraries.
+These commands compile, test and preview without starting a physical DSP session. The host solver test uses stubbed resource queries and the real GGUF tensor table. The simulator runs the DSP dispatch function with a serial work queue that visits partitions in reverse order. It tests the math and tensor descriptors. Actual FastRPC mappings, concurrency, cache coherence and throughput need device tests.
 
-The standalone HVX kernel consumes row-major TQ1_0 and Q8_K blocks and returns FP32 results. It uses byte shuffles and signed vector dot products. Qualcomm's v81 simulator matched six synthetic outputs and two real 512-weight slices. The small fixture is generated locally under build/. The kernel still needs a DSP dispatch entry, activation transport and on-device testing before llama.cpp can offload native TQ1_0.
+The build copies ggml into build/loyal-ggml and applies the integration there. The separate ARM plugin `build/v81/libggml-loyal.so` requests `libloyal-htp-v81.so` by name. Keep the pair together. This dedicated DSP library retains the upstream queue, mapping and fence code and accepts native TQ1_0 matrix products. Unrelated compute operations stay on CPU.
 
-The FastRPC check generates the SDK interface, applies the host patch to a build copy and compiles the backend object. To integrate into an HTP build, apply `rpc/resident.patch` in ggml/src/ggml-hexagon with `patch -p1` and copy `rpc/resident.hpp` alongside it. With `LOYAL_RESIDENT=1`, one session counts DMA64 buffers toward the VMEM cap, retains idle mappings and drains outstanding work before evicting least recently used buffers. Unset the variable for upstream behavior. Queue space is already reserved. Mock tests cover retention, eviction and oversized demand. Cyclic scans larger than the budget may still thrash. Measure mapping time and generation separately on hardware.
+The host checks flat 2D projections, FP32 inputs and outputs, block alignment, batch sizes through 512 and the VTCM budget. FastRPC descriptors carry the original weights and FP32 activations. The DSP validates byte ranges and strides, packs each activation into Q8_K once in VTCM and distributes four-row tiles among HVX workers. Each tile shares activation loads across up to four rows. The last tile handles fewer rows. The largest Loyal width uses 19,856 bytes of scratch per activation. The worker queue joins before that scratch is reused.
+
+The host enables the single-session resident mapping policy. Idle mappings are retained until a new batch needs their space. Before eviction the policy drains outstanding requests. A cyclic scan larger than the budget may still thrash. The experimental path disables DMA64, automatic tiling, operation fusion and activation lowering. Use the runner to supply the matching settings.
+
+## Benchmarks on an idle A16
+
+Use the original and converted models, the experimental CPU library, both Hexagon libraries and the trace executable from the build steps above. Set `FASTRPC_LIB` to the directory containing the local ARM FastRPC libraries. The preview prints settings and reads temperatures. Only `--execute` starts models.
+
+```sh
+python bench.py --execute --modes htp --layers 0 --steps 4
+python bench.py --execute --threads 6 --repeat 3 --steps 16
+```
+
+Each repetition starts with the upstream CPU baseline. Default candidates are paired NEON, signed Hadamard, both CPU changes, Q2_0, then hybrid HVX on the original weights. Layer 0 is the initial hardware trial. Supply more layer numbers after checking memory and parity. The runner reads exact tensor names from the conversion manifest and requires DSP completion records for each selected matrix on every step. CPU fallback fails the placement check.
+
+The runner checks for known benchmark processes before each run and during sampling. It stops its own trial if another known benchmark appears, sensors become unavailable, the hottest reading reaches `--stop-c` (default 75 °C), or `--timeout` expires (default 600 seconds per process). These are operating choices for the experiment. Process matching cannot detect every workload.
+
+Results under `$LOYAL_HOME/benchmarks` include settings, a JSON Lines summary, per-mode logs, raw logits and tokens, comparisons, sampled peak RSS, and temperatures by zone. The trace records wall and process CPU seconds around model processing and logits retrieval. Decode tokens per second excludes prompt processing, file writes and sampling. DSP times and cycles come from profiled operation responses and overlap host timing. Profiled runs include instrumentation overhead. A failed token or logit comparison sets a nonzero exit code. Keep the logs with the measurements.
 
 ## Placement
 

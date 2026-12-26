@@ -55,7 +55,7 @@ def main():
         p.error('Invalid steps, threads or tolerance')
     subprocess.run(['c++','-std=c++17','-O2',Path(__file__).with_name('trace.cpp'),
                     '-I'+str(SRC/'include'),'-I'+str(SRC/'ggml/include'),'-L'+str(LIB),
-                    '-Wl,-rpath,'+str(LIB),'-lllama','-ldl','-o',ROOT/'trace'],check=True)
+                    '-Wl,-rpath,'+str(LIB),'-lllama','-lggml','-lggml-base','-ldl','-o',ROOT/'trace'],check=True)
     if a.mode=='build':
         return
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
