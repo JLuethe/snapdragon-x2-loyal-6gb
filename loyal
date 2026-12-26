@@ -2,29 +2,54 @@
 # ARM64 Linux. The first invocation installs the pinned CPU runtime locally.
 set -euo pipefail
 if [[ ${1:-} == --help ]]; then
-    echo 'Usage: THREADS=12 STEPS=10 ./loyal "prompt"'
+    echo 'Usage: THREADS=12 STEPS=10 ./loyal [--q2-match] "prompt"'
     exit 0
 fi
+q2=0
+if [[ ${1:-} == --q2-match ]]; then q2=1; shift; fi
 threads=${THREADS:-12}
 steps=${STEPS:-10}
 if [[ ! $threads =~ ^([1-9]|1[0-8])$ || ! $steps =~ ^[1-9][0-9]{0,2}$ ]] || ((steps > 511 || $# > 1)); then
     echo 'Use 1–18 threads, 1–511 steps and one quoted prompt' >&2
     exit 2
 fi
+export LOYAL_HOME="$(realpath -m "${LOYAL_HOME:-$HOME/local-ai/loyal-x2}")"
 cd "$(dirname "$0")"
-root=${LOYAL_HOME:-"$HOME/local-ai/loyal-x2"}
-export LOYAL_HOME="$(realpath -m "$root")"
-if [[ ! -s "$LOYAL_HOME/loyal-6gb.gguf" || ! -x "$LOYAL_HOME/trace" || ! -s "$LOYAL_HOME/llama.cpp/build/bin/libllama.so.1" || trace.cpp -nt "$LOYAL_HOME/trace" || context.hpp -nt "$LOYAL_HOME/trace" ]]; then
-    ./setup.sh >&2
-    ./preflight.sh >&2
+mkdir -p "$LOYAL_HOME"
+python -c 'from compare import idle; idle()'
+exec 8>"$LOYAL_HOME/bench.lock"
+flock -n 8 || { echo 'A Loyal run is active' >&2; exit 1; }
+unset LOYAL_CONTEXT LOYAL_KV_Q8 LOYAL_PAIR LOYAL_FWHT LOYAL_Q2_MATCH GGML_BACKEND_PATH
+runtime="$LOYAL_HOME/llama.cpp/build"
+model="$LOYAL_HOME/loyal-6gb.gguf"
+if ((q2)); then
+    model="$LOYAL_HOME/release/Loyal-6GB-Snapdragon-X2-Q2_0.gguf"
+    if [[ ! -s $model ]]; then
+        mkdir -p "$LOYAL_HOME/release"
+        curl -fLSs --retry 5 -C - -o "$model.part" \
+            'https://huggingface.co/Jpluethe/Loyal-6GB-Snapdragon-X2-GGUF/resolve/0d577ce5494dcb5a17aff5e5c90c8225a1873bdf/Loyal-6GB-Snapdragon-X2-Q2_0.gguf'
+        echo "9b1d91a98ea1b268616d3c87a0debd68279891ebae10acec211f0fcb6819db1b  $model.part" | sha256sum -c - >&2
+        mv "$model.part" "$model"
+    fi
+elif [[ ! -s $model ]]; then
+    ./setup.sh model >&2
+fi
+if [[ ! -s "$runtime/bin/libllama.so.1" ]]; then
+    ./setup.sh runtime >&2
+    cmake --build "$runtime" -j "${JOBS:-1}" --target llama >&2
+fi
+if [[ ! -x "$LOYAL_HOME/trace" || trace.cpp -nt "$LOYAL_HOME/trace" || context.hpp -nt "$LOYAL_HOME/trace" ]]; then
     python compare.py build >&2
 fi
-python -c 'from compare import idle; idle()'
-exec 9>"$LOYAL_HOME/bench.lock"
-flock -n 9 || { echo 'A Loyal run is active' >&2; exit 1; }
-unset LOYAL_CONTEXT LOYAL_KV_Q8 LOYAL_PAIR LOYAL_FWHT LOYAL_Q2_MATCH GGML_BACKEND_PATH
-export LD_LIBRARY_PATH="$LOYAL_HOME/llama.cpp/build/bin"
-"$LOYAL_HOME/trace" "$LOYAL_HOME/loyal-6gb.gguf" /dev/null "${1:-The capital of France is}" "$steps" "$threads" 2>"$LOYAL_HOME/launcher.log" || {
+export LD_LIBRARY_PATH="$runtime/bin"
+if ((q2)); then
+    overlay="$LOYAL_HOME/experimental/libllama.so.1"
+    if [[ ! -s $overlay || build-cpu.py -nt $overlay || kernels/graph.hpp -nt $overlay || kernels/cpu.hpp -nt $overlay || "$runtime/bin/libllama.so.1" -nt $overlay ]]; then
+        python build-cpu.py >&2
+    fi
+    export LOYAL_Q2_MATCH=1 LD_LIBRARY_PATH="$LOYAL_HOME/experimental:$LD_LIBRARY_PATH"
+fi
+"$LOYAL_HOME/trace" "$model" /dev/null "${1:-The capital of France is}" "$steps" "$threads" 2>"$LOYAL_HOME/launcher.log" || {
     tail -10 "$LOYAL_HOME/launcher.log" >&2
     exit 1
 }

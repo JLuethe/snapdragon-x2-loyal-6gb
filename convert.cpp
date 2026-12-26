@@ -70,6 +70,12 @@ int main(int argc, char **argv) try {
     csv.close();
     require(count == 400 && weights == 24326963200ULL, "wrong tensor inventory");
     gguf_set_val_u32(dst, "general.file_type", LLAMA_FTYPE_MOSTLY_Q2_0);
+    // Keep the modification notice with redistributed GGUF files.
+    const size_t old_header = gguf_get_meta_size(dst);
+    gguf_set_val_str(dst, "general.description",
+                     "Modified by Jpluethe from LoyalAI/loyal-6gb (5a1e0aa). Repacked 400 TQ1_0 matrices "
+                     "to Q2_0 with repeated scales. Experimental. Use the explicit-post Hadamard runtime.");
+    gguf_set_val_str(dst, "general.license", "apache-2.0");
     std::string tmp = std::string(argv[2]) + ".part";
     require(!fs::exists(argv[2]), "destination exists");
     FILE *out = fopen(tmp.c_str(), "wbx");
@@ -106,11 +112,12 @@ int main(int argc, char **argv) try {
     }
     require(!fflush(out) && !fsync(fileno(out)) && !fclose(out), "flush failed");
     auto *readback = gguf_init_from_file(tmp.c_str(), {true, nullptr});
-    require(readback && fs::file_size(tmp) == 7874329120ULL, "invalid output");
+    require(readback && fs::file_size(tmp) == 7874329120ULL - old_header + header, "invalid output");
     for (int i = 0; i < gguf_get_n_tensors(dst); ++i)
         require(gguf_get_tensor_type(readback, i) == gguf_get_tensor_type(dst, i) &&
                     gguf_get_tensor_offset(readback, i) == gguf_get_tensor_offset(dst, i),
                 "bad output table");
+    printf("headers %zu %zu bytes\n", old_header, header);
     fs::create_hard_link(tmp, argv[2]);
     fs::remove(tmp);
     gguf_free(readback);

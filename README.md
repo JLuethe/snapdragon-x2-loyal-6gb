@@ -1,6 +1,6 @@
 # Loyal 6GB on Snapdragon X2 Elite
 
-Run `./loyal "The capital of France is"` from a checkout on ARM64 Linux. The first invocation downloads the pinned 6.16 GB model and runtime sources, verifies them, builds the CPU libraries and runs preflight. Install Bash, Python 3.11+, Git, curl, tar, CMake, GNU Make, a C++17 compiler, flock and pgrep first. Use a Snapdragon X2 with dot-product and i8mm support. The hardware tested here is the ASUS Zenbook A16.
+Run `./loyal "The capital of France is"` from a checkout on ARM64 Linux. The first invocation downloads the pinned 6.16 GB model and runtime sources, verifies them, builds the CPU libraries and runs the prompt. Install Bash, Python 3.11+, Git, curl, tar, CMake, GNU Make, a C++17 compiler, flock and pgrep first. Use a Snapdragon X2 with dot-product and i8mm support. The hardware tested here is the ASUS Zenbook A16.
 
 This launcher generates raw greedy completions using the original TQ1_0 weights. It defaults to 12 CPU threads and ten output tokens. Set `THREADS` and `STEPS` to change them. Keep the prompt and generation within 512 tokens. Output goes to the terminal and diagnostics go to `~/local-ai/loyal-x2/launcher.log`. The CPU launcher does not require a Qualcomm SDK. Build on an idle device.
 
@@ -8,11 +8,15 @@ This launcher generates raw greedy completions using the original TQ1_0 weights.
 
 CPU and Hexagon v81 experiments on the ASUS Zenbook A16 running ARM64 Linux. The first test checks whether the [Femto Mini](https://github.com/JLuethe/snapdragon-x2-femto-mini) two-bit repacking approach preserves sampled Loyal weights and whether both ARM dot products agree with scalar calculations.
 
-[Loyal 6GB](https://huggingface.co/LoyalAI/loyal-6gb) uses dense Qwen35 projections. Its 400 TQ1_0 tensors hold 24,326,963,200 weights. Each 54-byte block stores 256 weights. Four Q2_0 blocks store those same 256 positions in 72 bytes. The streaming converter produced a 7,874,329,120-byte GGUF from the 6.16 GB original. All 24,326,963,200 decoded ternary weights matched before writing. The patched runtime recognized all 400 Q2_0 tensors and initialized a CPU context in simulation mode.
+[Loyal 6GB](https://huggingface.co/LoyalAI/loyal-6gb) uses dense Qwen35 projections. Its 400 TQ1_0 tensors hold 24,326,963,200 weights. Each 54-byte block stores 256 weights. Four Q2_0 blocks store those same 256 positions in 72 bytes. The released GGUF is 7,874,329,344 bytes, including an extra 224 bytes of descriptive metadata compared with the benchmark file. All 24,326,963,200 decoded ternary weights matched before writing. The patched runtime recognized all 400 Q2_0 tensors and initialized a CPU context in simulation mode.
 
 The model requires Loyal's [runtime patch](https://huggingface.co/LoyalAI/loyal-6gb/tree/main/runtime). Its explicit-post transform applies signs after the Hadamard operation. The scripts use the pinned upstream llama.cpp revision and check the archive, patch and GGUF against SHA-256 digests.
 
 [Hugging Face project page](https://huggingface.co/Jpluethe/Loyal-6GB-Snapdragon-X2-GGUF) · [Overnight checklist](OVERNIGHT.md)
+
+## Experimental Q2_0 release
+
+Run `./loyal --q2-match "The capital of France is"` to download only the [community Q2_0 repack](https://huggingface.co/Jpluethe/Loyal-6GB-Snapdragon-X2-GGUF/tree/main), verify the digest and build the matched Q8_K activation kernel. The command uses the original tokenizer and explicit-post transform. This larger file is for two-bit kernel development. The original TQ1_0 file ran faster in our tests. Both models are Apache-2.0 licensed.
 
 ## Hexagon v81 integration
 
