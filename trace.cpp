@@ -11,6 +11,8 @@
 #include <vector>
 #include <stdexcept>
 
+#include "context.hpp"
+
 // Each record contains the greedy token and the complete vocabulary logits.
 // Both executions feed back their own top choice. Compare only equal prefixes.
 int main(int argc, char **argv) try {
@@ -35,13 +37,27 @@ int main(int argc, char **argv) try {
     if (!m)
         return 1;
     auto cp = llama_context_default_params();
-    cp.n_ctx = 512;
+    const int limit = getenv("LOYAL_CONTEXT") ? std::stoi(getenv("LOYAL_CONTEXT")) : 0;
+    if (limit && (limit < 2048 || limit > 32768 || (limit & (limit-1))))
+        throw std::runtime_error("unsupported context");
+    cp.n_ctx = limit ? limit : 512;
+    if (getenv("LOYAL_KV_Q8")) {
+        cp.type_k = cp.type_v = GGML_TYPE_Q8_0;
+        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    }
     cp.n_batch = cp.n_ubatch = 512;
     cp.n_threads = cp.n_threads_batch = std::stoi(argv[5]);
     auto *ctx = llama_init_from_model(m, cp);
     if (!ctx)
         return 1;
     auto *v = llama_model_get_vocab(m);
+    if(limit) {
+        retrieval(ctx,v,limit);
+        llama_free(ctx);
+        llama_model_free(m);
+        llama_backend_free();
+        return 0;
+    }
     std::string prompt = argv[3];
     int steps = std::stoi(argv[4]);
     std::vector<llama_token> tokens(512);
@@ -76,6 +92,9 @@ int main(int argc, char **argv) try {
             if (!std::isfinite(scores[j]))
                 throw std::runtime_error("invalid logits");
         tokens[0] = std::max_element(scores, scores + size) - scores;
+        char piece[512];
+        int len=llama_token_to_piece(v,tokens[0],piece,sizeof(piece),0,true);
+        if(len>0) fwrite(piece,1,len,stdout);
         out.write((char *)tokens.data(), 4);
         out.write((char *)scores, 4 * size);
         if (llama_vocab_is_eog(v, tokens[0]))

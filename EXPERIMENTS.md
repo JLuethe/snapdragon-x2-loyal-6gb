@@ -20,7 +20,7 @@ After conversion run `./check-q2.sh`. It reads two complete rows per matrix from
 | Smooth | 0.003246889 | 0.013921142 | 0 |
 | Outliers | 0.014228818 | 0.055595577 | 0 |
 
-All 1,600 standard Q2_0 outputs differed from upstream TQ1_0. The experimental `q2-match` graph matched all 1,600 exactly. This path uses Q8_K activation blocks and accumulates 256 integer products before applying the original half scale. It requires the repeated scales produced by this converter. Use it only with this repack. It supports contiguous matrices with even output row counts for prompt and decode. Full-model logits, task quality and speed remain unmeasured.
+All 1,600 standard Q2_0 outputs differed from upstream TQ1_0. The experimental `q2-match` graph matched all 1,600 exactly. This path uses Q8_K activation blocks and accumulates 256 integer products before applying the original half scale. It requires the repeated scales produced by this converter. Use it only with this repack. It supports contiguous matrices with even output row counts for prompt and decode. The [short full-model comparison](BENCHMARKS.md) also found an exact match for q2-match.
 
 ## CPU experiments
 
@@ -31,7 +31,7 @@ python compare.py build
 python -m unittest test_tools
 ```
 
-The graph overlay relinks a separate libllama in `$LOYAL_HOME/experimental`. The original library stays intact. The paired NEON kernel consumes GGUF trits directly and shares Q8_K activation loads between two output rows. Each worker quantizes the input once per projection. Single-token contiguous dense projections use the new path. Other shapes use upstream multiplication.
+The graph overlay relinks the graph and its transform validator into a separate libllama in `$LOYAL_HOME/experimental`. The original library stays intact. The paired NEON kernel consumes GGUF trits directly and shares Q8_K activation loads between two output rows. Each worker quantizes the input once per projection. Single-token contiguous dense projections use the new path. Other shapes use upstream multiplication.
 
 The fast Walsh-Hadamard transform uses a 1,024-element scratch tile. Its last butterfly applies the 1/32 normalization and explicit-post signs together. The upstream grouped GDN permutation precedes the transform. A different addition order can change logits. The runtime's metadata dry run skips loading rotation tensors, so use the graph and decode checks below for numerical comparisons.
 
@@ -67,7 +67,7 @@ python -m unittest test_bench test_tools
 python bench.py
 ```
 
-These commands compile, test and preview without starting a physical DSP session. The host solver test uses stubbed resource queries and the real GGUF tensor table. The simulator runs the DSP dispatch function with a serial work queue that visits partitions in reverse order. It tests the math and tensor descriptors. Actual FastRPC mappings, concurrency, cache coherence and throughput need device tests.
+These commands compile, test and preview without starting a physical DSP session. The host solver test uses stubbed resource queries and the real GGUF tensor table. The simulator runs the DSP dispatch function with a serial work queue that visits partitions in reverse order. It tests the math and tensor descriptors. The [device tests](BENCHMARKS.md) measure mapping and execution costs separately.
 
 The build copies ggml into build/loyal-ggml and applies the integration there. The separate ARM plugin `build/v81/libggml-loyal.so` requests `libloyal-htp-v81.so` by name. Keep the pair together. This dedicated DSP library retains the upstream queue, mapping and fence code and accepts native TQ1_0 matrix products. Unrelated compute operations stay on CPU.
 
@@ -93,7 +93,7 @@ The fixture groups rows by width and uses two synthetic FP32 activation vectors 
 | 6,144 | 64 | 128 |
 | 17,408 | 64 | 128 |
 
-On an idle device after building both libraries, `python bench.py --replay --execute` runs only those three graphs directly on HTP. No full GGUF is loaded. The test requires a completion record for each width and checks every output against the local reference with tolerance `1e-5 * (1 + abs(reference))`. This physical test has not been run.
+On an idle device after building both libraries, `python bench.py --replay --execute` runs only those three graphs directly on HTP. No full GGUF is loaded. The test requires a completion record for each width and checks every output against the local reference with tolerance `1e-5 * (1 + abs(reference))`. The [physical v81 run](results/replay.json) passed.
 
 ## Benchmarks on an idle A16
 

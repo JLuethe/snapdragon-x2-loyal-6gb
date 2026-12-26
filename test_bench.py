@@ -15,7 +15,7 @@ class BenchTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.args = SimpleNamespace(layers=[0], prompt='sample', steps=2, threads=1,
-                                    stop_c=75, timeout=20, atol=1e-4)
+                                    stop_c=75, context=None, timeout=20, atol=1e-4)
         (self.root/'tensors.csv').write_text(
             'tensor,ternary\nblk.0.a.weight,1\nblk.0.x,0\nblk.1.b,1\n')
 

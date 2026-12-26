@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import signal
 import sys
 import time
 
@@ -30,6 +31,23 @@ def temperature(base=Path('/sys/class/thermal')):
     if not sensors:
         raise RuntimeError('No usable temperature readings')
     return sensors
+
+
+def telemetry():
+    # Battery flow on external power cannot measure total system draw.
+    values={}
+    for path in Path('/sys/devices/system/cpu/cpufreq').glob('policy*/scaling_cur_freq'):
+        try:
+            values[path.parent.name+'_khz']=int(path.read_text())
+        except (ValueError,OSError):
+            pass
+    power=Path('/sys/class/power_supply')
+    try:
+        values['battery_uw']=int((power/'qcom-battmgr-bat/power_now').read_text())
+        values['usb_online']=int((power/'qcom-battmgr-usb/online').read_text())
+    except (OSError,ValueError):
+        pass
+    return values
 
 
 def guard(limit):
@@ -70,11 +88,15 @@ def command(mode, args, path):
             selected = weights(args.layers)
             cmd.extend([HTP/'libggml-loyal.so','^('+'|'.join(map(re.escape,selected))+')$'])
         libs.append(os.getenv('FASTRPC_LIB',str(Path.home()/'local-ai/qwen4-cpu/accel-research/fastrpc-src/src/.libs')))
-        env.update(ADSP_LIBRARY_PATH=str(HTP)+os.pathsep+os.getenv('ADSP_LIBRARY_PATH',''),
+        env.update(ADSP_LIBRARY_PATH=str(HTP)+';'+os.getenv('ADSP_LIBRARY_PATH',''),
                    GGML_HEXAGON_DEVICES='1',GGML_HEXAGON_HOSTBUF='0',GGML_HEXAGON_VMEM='1800M',
                    GGML_HEXAGON_MBUF=',300M',GGML_HEXAGON_DMA64='0',GGML_HEXAGON_OPFUSION='0',
                    GGML_HEXAGON_OPLOWER='0',GGML_HEXAGON_PROFILE='1',GGML_HEXAGON_RT_REPACK='0',
                    LOYAL_RESIDENT='1')
+    if getattr(args,'context',0):
+        env['LOYAL_CONTEXT']=str(args.context)
+    if getattr(args,'kv_q8',False):
+        env['LOYAL_KV_Q8']='1'
     env['LD_LIBRARY_PATH']=os.pathsep.join(libs)
     return cmd,env,selected
 
@@ -111,6 +133,7 @@ def trial(mode,args,folder):
     start=time.monotonic()
     with log.open('w') as output, (folder/(mode+'.jsonl')).open('w') as stream:
         peak=max(guard(args.stop_c).values())
+        paused=False
         proc=subprocess.Popen(cmd,env=env,stdout=output,stderr=subprocess.STDOUT)
         try:
             while proc.poll() is None:
@@ -119,6 +142,13 @@ def trial(mode,args,folder):
                 elapsed=time.monotonic()-start
                 if elapsed>args.timeout:
                     raise TimeoutError(mode)
+                if args.context:
+                    if not paused and max(temps.values())>=args.stop_c-10:
+                        proc.send_signal(signal.SIGSTOP)
+                        paused=True
+                    elif paused and max(temps.values())<=args.stop_c-18:
+                        proc.send_signal(signal.SIGCONT)
+                        paused=False
                 rss=0
                 try:
                     text=Path(f'/proc/{proc.pid}/status').read_text()
@@ -127,12 +157,14 @@ def trial(mode,args,folder):
                         rss=int(match[1])
                 except FileNotFoundError:
                     pass
-                print(json.dumps(dict(elapsed_s=elapsed,peak_rss_kib=rss,temperatures_c=temps)),
+                print(json.dumps(dict(elapsed_s=elapsed,paused=paused,peak_rss_kib=rss,temperatures_c=temps,telemetry=telemetry())),
                       file=stream,flush=True)
-                time.sleep(1)
+                time.sleep(0.25 if args.context else 0.5)
         finally:
             if proc.poll() is None:
                 proc.terminate()
+                if paused:
+                    proc.send_signal(signal.SIGCONT)
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
@@ -149,6 +181,20 @@ def trial(mode,args,folder):
                     dsp=[dict(weight=r[1],us=int(r[2]),cycles=int(r[3])) for r in records])
         (folder/'replay.json').write_text(json.dumps(result,indent=2))
         return True
+    if args.context:
+        checkpoints=[]
+        for line in text.splitlines():
+            if line.startswith('LOYAL_CONTEXT '):
+                _,pos,elapsed,probe,rank,target,top=line.split()
+                if int(probe):
+                    checkpoints.append(dict(tokens=int(pos),seconds=float(elapsed),rank=int(rank),
+                                            expected=int(target),prediction=int(top)))
+        if not checkpoints or checkpoints[-1]['tokens']!=args.context:
+            raise RuntimeError('missing context checkpoint')
+        result=dict(checkpoints=checkpoints,peak_c=peak,parity=all(r['expected']==r['prediction'] for r in checkpoints))
+        (folder/'cpu.json').write_text(json.dumps(result,indent=2))
+        print(checkpoints,flush=True)
+        return result['parity']
     result=metrics(text,selected)
     result['peak_c']=peak
     if mode!='cpu':
@@ -172,7 +218,13 @@ def main():
     parser.add_argument('--atol',type=float,default=1e-4)
     parser.add_argument('--stop-c',type=float,default=75)
     parser.add_argument('--timeout',type=int,default=600)
+    parser.add_argument('--context',type=int,choices=[2048,4096,8192,16384,32768])
+    parser.add_argument('--kv-q8',action='store_true')
     args=parser.parse_args()
+    if args.context and args.stop_c < 50:
+        parser.error("Context cooling requires --stop-c >= 50")
+    if args.context and (args.replay or list(args.modes)!=['cpu']):
+        parser.error('Context probes require --modes cpu')
     if not (2<=args.steps<=511 and 1<=args.threads<=18 and 0<args.stop_c<=95 and
             0<=args.atol<float('inf') and args.repeat>=1 and args.timeout>0):
         parser.error('Invalid benchmark settings')

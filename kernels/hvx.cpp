@@ -16,9 +16,14 @@ static inline HVX_Vector digits(U a, U powers) {
     U t = a * powers;
     return (HVX_Vector)((t < 86) - (t > 170));
 }
-static inline int dot(const uint8_t *w, HVX_Vector x0, HVX_Vector x1) {
+static inline int dot(const uint8_t *w, bool wide, HVX_Vector x0, HVX_Vector x1) {
     U p = {};
-    memcpy(&p, w, 52);
+    // Only the first 52 lanes are selected. Avoid the short copy in the
+    // inner loop while keeping the last two blocks within the row.
+    if (wide)
+        memcpy(&p, w, 128);
+    else
+        memcpy(&p, w, 52);
     U a = __builtin_shufflevector(p, p, ROW, ROW, ROW, ROW);
     U b = __builtin_shufflevector(p, p, ROW, SIXTEEN(32), SIXTEEN(32), SIXTEEN(32), SIXTEEN(32), SIXTEEN(32),
                                   FOUR(48), FOUR(48), FOUR(48), FOUR(48));
@@ -53,7 +58,7 @@ extern "C" int loyal_hvx(float *y, const uint8_t *w, const uint8_t *x, int rows,
                         auto a = w + 54 * (((size_t)r + j) * blocks + k);
                         _Float16 d;
                         memcpy(&d, a + 52, 2);
-                        acc[j] += (float)d * s * dot(a, x0, x1);
+                        acc[j] += (float)d * s * dot(a, k + 2 < blocks, x0, x1);
                     }
             }
             for (int j = 0; j < count; ++j)

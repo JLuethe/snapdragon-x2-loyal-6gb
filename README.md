@@ -1,6 +1,10 @@
 # Loyal 6GB on Snapdragon X2 Elite
 
-[Build the CPU and Hexagon runtimes, run the simulator and benchmark on an idle device](EXPERIMENTS.md)
+Run `./loyal "The capital of France is"` from a checkout on ARM64 Linux. The first invocation downloads the pinned 6.16 GB model and runtime sources, verifies them, builds the CPU libraries and runs preflight. Install Bash, Python 3.11+, Git, curl, tar, CMake, GNU Make, a C++17 compiler, flock and pgrep first. Use a Snapdragon X2 with dot-product and i8mm support. The hardware tested here is the ASUS Zenbook A16.
+
+This launcher generates raw greedy completions using the original TQ1_0 weights. It defaults to 12 CPU threads and ten output tokens. Set `THREADS` and `STEPS` to change them. Keep the prompt and generation within 512 tokens. Output goes to the terminal and diagnostics go to `~/local-ai/loyal-x2/launcher.log`. The CPU launcher does not require a Qualcomm SDK. Build on an idle device.
+
+[Read the measured CPU and physical NPU results](BENCHMARKS.md) or [build the CPU and Hexagon runtimes, run the simulator and benchmark on an idle device](EXPERIMENTS.md)
 
 CPU and Hexagon v81 experiments on the ASUS Zenbook A16 running ARM64 Linux. The first test checks whether the [Femto Mini](https://github.com/JLuethe/snapdragon-x2-femto-mini) two-bit repacking approach preserves sampled Loyal weights and whether both ARM dot products agree with scalar calculations.
 
@@ -12,7 +16,7 @@ The model requires Loyal's [runtime patch](https://huggingface.co/LoyalAI/loyal-
 
 The ARM plugin and dedicated DSP library built on the A16. The host solver accepted all 400 ternary matrix shapes for batches of 1, 5 and 512 tokens with simulated resources. Qualcomm’s v81 simulator matched 345 reference outputs across 20 synthetic shapes and passed two 512-weight slices from Loyal. It also checked malformed descriptors, insufficient scratch space and rounding.
 
-These checks use a simulated queue. Physical FastRPC transport, multi-worker scheduling, end-to-end parity and generation speed are still unverified. Run `python bench.py` to preview the benchmark configuration without loading a model.
+On physical Hexagon v81 the sampled graphs passed all 800 comparisons. Hybrid runs were slower than CPU, and runs that included layer 0 exceeded the logit tolerance. Keep this backend experimental. Run `python bench.py` to preview the benchmark configuration without loading a model.
 
 The [real-row replay](EXPERIMENTS.md#replay-real-projections-before-full-inference) matched upstream on all **800 outputs** in both the CPU graph and the v81 simulator. A separate [Q2_0 comparison](EXPERIMENTS.md#activation-parity-on-the-repacked-model) showed that preserving the weights alone still changed projection outputs. The optional `q2-match` NEON kernel retained the original Q8_K activation format and matched **1,600 of 1,600** sampled outputs.
 
@@ -29,7 +33,7 @@ The 6,163,839,520-byte GGUF passed the publisher's SHA-256 check. All 8,699,904 
 
 The patched runtime also initialized a 512-token CPU context in simulation mode. It reported 64 active layers, 26,895,998,464 parameters and 248,320 vocabulary entries. The prompt tokenized to five tokens.
 
-These are correctness checks on one CPU core. Generation speed and full-model output remain untested.
+These are correctness checks on one CPU core. See [full-model measurements](BENCHMARKS.md) for generation speed and logit checks.
 
 ## Reproduce the CPU checks
 

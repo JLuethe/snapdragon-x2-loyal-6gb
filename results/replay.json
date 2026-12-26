@@ -1,0 +1,23 @@
+{
+  "parity": true,
+  "outputs": 800,
+  "peak_c": 64.0,
+  "dsp_us": 2230,
+  "dsp": [
+    {
+      "weight": "sample_5120",
+      "us": 565,
+      "cycles": 1194626
+    },
+    {
+      "weight": "sample_6144",
+      "us": 451,
+      "cycles": 954146
+    },
+    {
+      "weight": "sample_17408",
+      "us": 1214,
+      "cycles": 2565937
+    }
+  ]
+}

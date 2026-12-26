@@ -1,4 +1,4 @@
-"""Relink one modified graph translation unit against the pinned Makefiles build."""
+"""Relink graph and validator translation units against the pinned Makefiles build."""
 import os
 from pathlib import Path
 import shlex
@@ -32,5 +32,14 @@ link = shlex.split((meta/'link.txt').read_text())
 subprocess.run([link[0],*flags,'-march=armv8.7-a+dotprod+i8mm','-I'+str(Path(__file__).resolve().parent/'kernels'),
                 '-c',out/'graph.cpp','-o',out/'graph.o'],cwd=build,check=True)
 link[link.index('CMakeFiles/llama.dir/llama-graph.cpp.o')] = out/'graph.o'
+validator = (src/'src/llama-context.cpp').read_text()
+guard = '        if (!transformed) {'
+if validator.count(guard) != 1:
+    raise SystemExit('Expected the pinned Loyal validator')
+validator = validator.replace(guard, """        extern bool loyal_fused_input(const ggml_tensor *, const ggml_tensor *, const ggml_tensor *);
+        if (!transformed && !loyal_fused_input(unwrap(node->src[1]), it->second.signs, it->second.rot)) {""")
+(out/'context.cpp').write_text(validator)
+subprocess.run([link[0], *flags, '-c', out/'context.cpp', '-o', out/'context.o'], cwd=build, check=True)
+link[link.index('CMakeFiles/llama.dir/llama-context.cpp.o')] = out/'context.o'
 link[link.index('-o')+1] = out/'libllama.so.1'
 subprocess.run([a for a in link if not str(a).startswith('-Wl,--dependency-file=')],cwd=build,check=True)

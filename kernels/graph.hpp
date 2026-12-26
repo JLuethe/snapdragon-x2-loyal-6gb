@@ -54,3 +54,14 @@ inline ggml_tensor *matmul(ggml_context *ctx, ggml_tensor *w, ggml_tensor *x, gg
 
 extern "C" __attribute__((visibility("default"))) unsigned loyal_executed();
 extern "C" __attribute__((visibility("default"))) unsigned loyal_executed() { return loyal::executed.load(); }
+
+// The pinned ggml custom operation stores its callback first in op_params.
+bool loyal_fused_input(const ggml_tensor *, const ggml_tensor *, const ggml_tensor *);
+bool loyal_fused_input(const ggml_tensor *src, const ggml_tensor *signs, const ggml_tensor *rot) {
+    if (!src || src->op != GGML_OP_MAP_CUSTOM2 || !signs || src->src[1] != signs ||
+        !rot || rot->ne[0] != 1024 || signs->ne[0] != src->ne[0])
+        return false;
+    ggml_custom2_op_t callback;
+    memcpy(&callback, src->op_params, sizeof(callback));
+    return callback == loyal::transform;
+}

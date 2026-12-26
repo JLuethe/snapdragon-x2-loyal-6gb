@@ -81,3 +81,19 @@ replace('ggml-hexagon.cpp',anchor,'''    if (node.opcode==HTP_OP_MUL_MAT && !nod
         fprintf(stderr, "LOYAL_DSP %s %u %u\\n", node.inputs[0]->name, pd.usecs, pd.cycles_stop-pd.cycles_start);
     }
 '''+anchor)
+
+# Separate host memcpy and registration costs from DSP profile records.
+target = h/'ggml-hexagon.cpp'
+source = '#include <chrono>\n' + target.read_text()
+for kind, stmt in [('upload','memcpy((char *) tensor->data + offset, data, size);'),
+                   ('download','memcpy(data, (const char *) tensor->data + offset, size);'),
+                   ('map','int err = fastrpc_mmap(sess->domain_id, fd(), (void *) base(), 0, size(), flags);'),
+                   ('unmap','fastrpc_munmap(sess->domain_id, fd(), (void *) base(), size());')]:
+    assert stmt in source
+    amount = 'size()' if kind in ('map','unmap') else 'size'
+    timed = 'auto loyal_start = std::chrono::steady_clock::now();\n' + stmt
+    timed += f'''
+    auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-loyal_start).count();
+    if (opt_profile) fprintf(stderr, "LOYAL_IO {kind} %zu %lld\\n", size_t({amount}), (long long)ns);'''
+    source = source.replace(stmt,timed)
+target.write_text(source)

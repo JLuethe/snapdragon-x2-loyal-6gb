@@ -23,10 +23,13 @@ void resident(const Set &buffers, size_t budget, uint64_t seq, Needed needed, Dr
                 missing.push_back(b);
         } else if (b->mapped) {
             idle += b->size();
-            victims.push_back(b);
         }
     }
     if (idle > budget - demand) {
+        // The steady-state path needs no victim list or allocation.
+        for (auto *b : buffers)
+            if (!b->pinned && b->mapped && !needed(b))
+                victims.push_back(b);
         std::sort(victims.begin(), victims.end(), [](auto *a, auto *b) {
             return a->last_used != b->last_used ? a->last_used < b->last_used : a->size() > b->size();
         });

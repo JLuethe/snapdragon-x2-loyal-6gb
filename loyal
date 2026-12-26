@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# ARM64 Linux. The first invocation installs the pinned CPU runtime locally.
+set -euo pipefail
+if [[ ${1:-} == --help ]]; then
+    echo 'Usage: THREADS=12 STEPS=10 ./loyal "prompt"'
+    exit 0
+fi
+threads=${THREADS:-12}
+steps=${STEPS:-10}
+if [[ ! $threads =~ ^([1-9]|1[0-8])$ || ! $steps =~ ^[1-9][0-9]{0,2}$ ]] || ((steps > 511 || $# > 1)); then
+    echo 'Use 1–18 threads, 1–511 steps and one quoted prompt' >&2
+    exit 2
+fi
+cd "$(dirname "$0")"
+root=${LOYAL_HOME:-"$HOME/local-ai/loyal-x2"}
+export LOYAL_HOME="$(realpath -m "$root")"
+if [[ ! -s "$LOYAL_HOME/loyal-6gb.gguf" || ! -x "$LOYAL_HOME/trace" || ! -s "$LOYAL_HOME/llama.cpp/build/bin/libllama.so.1" || trace.cpp -nt "$LOYAL_HOME/trace" || context.hpp -nt "$LOYAL_HOME/trace" ]]; then
+    ./setup.sh >&2
+    ./preflight.sh >&2
+    python compare.py build >&2
+fi
+python -c 'from compare import idle; idle()'
+exec 9>"$LOYAL_HOME/bench.lock"
+flock -n 9 || { echo 'A Loyal run is active' >&2; exit 1; }
+unset LOYAL_CONTEXT LOYAL_KV_Q8 LOYAL_PAIR LOYAL_FWHT LOYAL_Q2_MATCH GGML_BACKEND_PATH
+export LD_LIBRARY_PATH="$LOYAL_HOME/llama.cpp/build/bin"
+"$LOYAL_HOME/trace" "$LOYAL_HOME/loyal-6gb.gguf" /dev/null "${1:-The capital of France is}" "$steps" "$threads" 2>"$LOYAL_HOME/launcher.log" || {
+    tail -10 "$LOYAL_HOME/launcher.log" >&2
+    exit 1
+}
+printf '\n'
