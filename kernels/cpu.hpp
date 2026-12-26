@@ -48,6 +48,42 @@ inline void pair(const uint8_t *a, const uint8_t *b, const uint8_t *x, int block
     out[1] = v;
 }
 
+// The converter replicates a single TQ1_0 half scale into four Q2_0 blocks.
+// Keep the original Q8_K activation grouping and accumulate all 256 integer
+// products before rescaling. The four lanes of each byte share vld4 loads.
+inline int32x4_t q2_dot(int32x4_t sum, const uint8_t *w, const int8x16x4_t &x) {
+    auto bits = vld1q_u8(w + 2);
+    for (int j = 0; j < 4; j++) {
+        auto codes = vandq_u8(bits, vdupq_n_u8(3));
+        auto digits = vreinterpretq_s8_u8(vsubq_u8(codes, vdupq_n_u8(1)));
+        sum = vdotq_s32(sum, digits, x.val[j]);
+        bits = vshrq_n_u8(bits, 2);
+    }
+    return sum;
+}
+
+inline void q2_pair(const uint8_t *a, const uint8_t *b, const uint8_t *x, int blocks, float *out) {
+    float u = 0, v = 0;
+    for (int i = 0; i < blocks; i++, a += 72, b += 72, x += 292) {
+        int32x4_t su = vdupq_n_s32(0), sv = su;
+        for (int g = 0; g < 4; g++) {
+            GGML_ASSERT(!memcmp(a, a + 18 * g, 2) && !memcmp(b, b + 18 * g, 2));
+            auto z = vld4q_s8(reinterpret_cast<const int8_t *>(x + 4 + 64 * g));
+            su = q2_dot(su, a + 18 * g, z);
+            sv = q2_dot(sv, b + 18 * g, z);
+        }
+        float d;
+        __fp16 da, db;
+        memcpy(&d, x, 4);
+        memcpy(&da, a, 2);
+        memcpy(&db, b, 2);
+        u += float(da) * d * vaddvq_s32(su);
+        v += float(db) * d * vaddvq_s32(sv);
+    }
+    out[0] = u;
+    out[1] = v;
+}
+
 // One 4 KiB tile. Combine normalization and post signs in the last butterfly.
 inline void hadamard(const float *x, const float *sign, float *out) {
     float tmp[1024];

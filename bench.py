@@ -15,7 +15,7 @@ from compare import LIB, ROOT, compare, idle
 
 HERE = Path(__file__).resolve().parent
 HTP = HERE / 'build/v81'
-MODES = ('cpu', 'pair', 'fwht', 'both', 'q2', 'htp')
+MODES = ('cpu', 'pair', 'fwht', 'both', 'q2', 'q2-match', 'htp')
 
 
 def temperature(base=Path('/sys/class/thermal')):
@@ -54,17 +54,21 @@ def command(mode, args, path):
     for key in list(env):
         if key.startswith(('GGML_HEXAGON_', 'LOYAL_')) or key in ('LD_PRELOAD','GGML_BACKEND_PATH'):
             del env[key]
-    model = ROOT / ('loyal-q2.gguf' if mode=='q2' else 'loyal-6gb.gguf')
+    model = ROOT / ('loyal-q2.gguf' if mode in ('q2','q2-match') else 'loyal-6gb.gguf')
     cmd = [ROOT/'trace', model, path, args.prompt, str(args.steps), str(args.threads)]
     libs = [str(LIB)]
     selected = []
-    if mode in ('pair','fwht','both'):
+    if mode in ('pair','fwht','both','q2-match'):
         libs.insert(0,str(ROOT/'experimental'))
-        env.update(LOYAL_PAIR=str(int(mode in ('pair','both'))),
+        env.update(LOYAL_Q2_MATCH=str(int(mode=='q2-match')),LOYAL_PAIR=str(int(mode in ('pair','both'))),
                    LOYAL_FWHT=str(int(mode in ('fwht','both'))))
-    if mode=='htp':
-        selected = weights(args.layers)
-        cmd.extend([HTP/'libggml-loyal.so','^('+'|'.join(map(re.escape,selected))+')$'])
+    if mode in ('htp','replay'):
+        if mode=='replay':
+            cmd=[HERE/'build/replay',HERE/'build/rows.bin',HTP/'libggml-loyal.so']
+            selected=['sample_5120','sample_6144','sample_17408']
+        else:
+            selected = weights(args.layers)
+            cmd.extend([HTP/'libggml-loyal.so','^('+'|'.join(map(re.escape,selected))+')$'])
         libs.append(os.getenv('FASTRPC_LIB',str(Path.home()/'local-ai/qwen4-cpu/accel-research/fastrpc-src/src/.libs')))
         env.update(ADSP_LIBRARY_PATH=str(HTP)+os.pathsep+os.getenv('ADSP_LIBRARY_PATH',''),
                    GGML_HEXAGON_DEVICES='1',GGML_HEXAGON_HOSTBUF='0',GGML_HEXAGON_VMEM='1800M',
@@ -105,9 +109,8 @@ def trial(mode,args,folder):
     cmd,env,selected=command(mode,args,trace)
     log=folder/(mode+'.log')
     start=time.monotonic()
-    peak=0
     with log.open('w') as output, (folder/(mode+'.jsonl')).open('w') as stream:
-        guard(args.stop_c)
+        peak=max(guard(args.stop_c).values())
         proc=subprocess.Popen(cmd,env=env,stdout=output,stderr=subprocess.STDOUT)
         try:
             while proc.poll() is None:
@@ -137,7 +140,16 @@ def trial(mode,args,folder):
                     proc.wait()
         if proc.returncode:
             raise RuntimeError(f'{mode} failed, see {log}')
-    result=metrics(log.read_text(errors='replace'),selected)
+    text=log.read_text(errors='replace')
+    if mode=='replay':
+        records=[line.split() for line in text.splitlines() if line.startswith('LOYAL_DSP ')]
+        if sorted(r[1] for r in records)!=sorted(selected):
+            raise RuntimeError('Expected exactly three DSP replay completions')
+        result=dict(parity=True,outputs=800,peak_c=peak,dsp_us=sum(int(r[2]) for r in records),
+                    dsp=[dict(weight=r[1],us=int(r[2]),cycles=int(r[3])) for r in records])
+        (folder/'replay.json').write_text(json.dumps(result,indent=2))
+        return True
+    result=metrics(text,selected)
     result['peak_c']=peak
     if mode!='cpu':
         with (folder/'cpu.bin').open('rb') as ref,trace.open('rb') as candidate, \
@@ -149,6 +161,7 @@ def trial(mode,args,folder):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--replay',action='store_true',help='Only run the three small HTP projections')
     parser.add_argument('--execute',action='store_true')
     parser.add_argument('--modes',nargs='+',choices=MODES,default=MODES)
     parser.add_argument('--layers',type=int,nargs='+',default=[0],choices=range(64))
@@ -163,18 +176,20 @@ def main():
     if not (2<=args.steps<=511 and 1<=args.threads<=18 and 0<args.stop_c<=95 and
             0<=args.atol<float('inf') and args.repeat>=1 and args.timeout>0):
         parser.error('Invalid benchmark settings')
-    modes=list(dict.fromkeys(['cpu',*args.modes]))
-    print('Sequential runs:',modes,'HTP layers:',args.layers,'current max C:',max(temperature().values()))
+    modes=['replay'] if args.replay else list(dict.fromkeys(['cpu',*args.modes]))
+    print('Sequential runs:',modes,'HTP layers:',args.layers if 'htp' in modes else [],'current max C:',max(temperature().values()))
     if not args.execute:
         print('Preview only. No model or accelerator opened.')
         return
     guard(args.stop_c)
     required=[ROOT/'trace',ROOT/'loyal-6gb.gguf',LIB/'libllama.so.1']
+    if args.replay:
+        required=[HERE/'build/replay',HERE/'build/rows.bin',HTP/'libggml-loyal.so',HTP/'libloyal-htp-v81.so']
     if 'htp' in modes:
         required.extend([HTP/'libggml-loyal.so',HTP/'libloyal-htp-v81.so',ROOT/'tensors.csv'])
-    if 'q2' in modes:
+    if set(modes)&{'q2','q2-match'}:
         required.append(ROOT/'loyal-q2.gguf')
-    if set(modes)&{'pair','fwht','both'}:
+    if set(modes)&{'pair','fwht','both','q2-match'}:
         required.append(ROOT/'experimental/libllama.so.1')
     for file in required:
         if not file.is_file():
@@ -193,7 +208,7 @@ def main():
                 print('Running',mode,flush=True)
                 passed &= trial(mode,args,folder)
                 result=json.loads((folder/(mode+'.json')).read_text())
-                summary={k:result[k] for k in ('prompt_s','decode_tok_s','peak_c','dsp_us')}
+                summary={k:result[k] for k in ('prompt_s','decode_tok_s','peak_c','dsp_us','outputs') if k in result}
                 summary.update(mode=mode,repeat=i,parity=result.get('parity'))
                 with (out/'summary.jsonl').open('a') as stream:
                     print(json.dumps(summary),file=stream)

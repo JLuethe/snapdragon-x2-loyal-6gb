@@ -14,6 +14,8 @@ The ARM plugin and dedicated DSP library built on the A16. The host solver accep
 
 These checks use a simulated queue. Physical FastRPC transport, multi-worker scheduling, end-to-end parity and generation speed are still unverified. Run `python bench.py` to preview the benchmark configuration without loading a model.
 
+The [real-row replay](EXPERIMENTS.md#replay-real-projections-before-full-inference) matched upstream on all **800 outputs** in both the CPU graph and the v81 simulator. A separate [Q2_0 comparison](EXPERIMENTS.md#activation-parity-on-the-repacked-model) showed that preserving the weights alone still changed projection outputs. The optional `q2-match` NEON kernel retained the original Q8_K activation format and matched **1,600 of 1,600** sampled outputs.
+
 ## A16 results
 
 The 6,163,839,520-byte GGUF passed the publisher's SHA-256 check. All 8,699,904 sampled weights from 1,200 rows across 400 tensors decoded to exactly the same values after repacking.

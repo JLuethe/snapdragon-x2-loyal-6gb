@@ -45,7 +45,7 @@ def idle():
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['build','control','pair','fwht','both','q2'])
+    p.add_argument('mode',choices=['build','control','pair','fwht','both','q2','q2-match'])
     p.add_argument('--prompt',default='The capital of France is')
     p.add_argument('--steps',type=int,default=8)
     p.add_argument('--threads',type=int,default=1)
@@ -65,11 +65,12 @@ def main():
             env=os.environ.copy()
             lib=LIB
             env.pop('LD_PRELOAD',None)
-            env['LOYAL_PAIR']=env['LOYAL_FWHT']='0'
+            env['LOYAL_Q2_MATCH']=env['LOYAL_PAIR']=env['LOYAL_FWHT']='0'
             model='loyal-6gb.gguf'
-            if i and a.mode=='q2':
+            if i and a.mode in ('q2','q2-match'):
                 model='loyal-q2.gguf'
-            elif i and a.mode!='control':
+            if i and a.mode not in ('control','q2'):
+                env['LOYAL_Q2_MATCH']=str(int(a.mode=='q2-match'))
                 lib=ROOT/'experimental'
                 env['LOYAL_PAIR']=str(int(a.mode in ('pair','both')))
                 env['LOYAL_FWHT']=str(int(a.mode in ('fwht','both')))

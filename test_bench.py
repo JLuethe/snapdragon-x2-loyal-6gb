@@ -48,6 +48,31 @@ class BenchTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             bench.metrics('LOYAL_STEP 0 5 1 1',['blk.0.a.weight'])
 
+    def test_replay_requires_device_evidence(self):
+        def fake(cmd,env,stdout,stderr):
+            self.assertEqual(cmd[0].name,'replay')
+            self.assertEqual(cmd[1].name,'rows.bin')
+            for k in widths:
+                stdout.write(f'LOYAL_DSP sample_{k} 8 1500\n')
+            return SimpleNamespace(poll=lambda:0,returncode=0)
+        with patch('bench.guard',return_value={'soc':51}),patch('subprocess.Popen',fake):
+            widths=[5120,6144]
+            with self.assertRaises(RuntimeError):
+                bench.trial('replay',self.args,self.root)
+            widths.append(17408)
+            self.assertTrue(bench.trial('replay',self.args,self.root))
+        result=json.loads((self.root/'replay.json').read_text())
+        self.assertEqual(result['dsp_us'],24)
+
+    def test_matched_activation_mode(self):
+        cmd,env,_=bench.command('q2-match',self.args,self.root/'test.bin')
+        self.assertEqual(cmd[1].name,'loyal-q2.gguf')
+        self.assertEqual(env['LOYAL_Q2_MATCH'],'1')
+        self.assertEqual(env['LOYAL_PAIR'],'0')
+        self.assertIn('experimental',env['LD_LIBRARY_PATH'])
+        _,standard,_=bench.command('q2',self.args,self.root/'test.bin')
+        self.assertNotIn('LOYAL_Q2_MATCH',standard)
+
     def test_mock_trial(self):
         log='LOYAL_STEP 0 5 1.0 0.2\nLOYAL_STEP 1 1 0.125 0.1\n'
         def fake(cmd,env,stdout,stderr):
@@ -60,7 +85,7 @@ class BenchTests(unittest.TestCase):
             else:
                 stdout.write(log)
             return SimpleNamespace(poll=lambda:0,returncode=0)
-        with patch('bench.ROOT',self.root),patch('bench.guard'),patch('subprocess.Popen',fake):
+        with patch('bench.ROOT',self.root),patch('bench.guard',return_value={'soc':51}),patch('subprocess.Popen',fake):
             for mode in ['cpu','htp']:
                 self.assertTrue(bench.trial(mode,self.args,self.root))
         result=json.loads((self.root/'htp.json').read_text())

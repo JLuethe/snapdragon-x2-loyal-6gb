@@ -88,6 +88,8 @@ int main(int argc, char **argv) try {
         required |= 1;
     if (std::getenv("LOYAL_FWHT") && std::string(std::getenv("LOYAL_FWHT")) == "1")
         required |= 2;
+    if (std::getenv("LOYAL_Q2_MATCH") && std::string(std::getenv("LOYAL_Q2_MATCH")) == "1")
+        required |= 4;
     if (required) {
         auto executed = reinterpret_cast<unsigned (*)()>(dlsym(RTLD_DEFAULT, "loyal_executed"));
         if (!executed || (executed() & required) != required)
