@@ -1,6 +1,6 @@
 # Loyal overnight checklist
 
-Start with the remaining long-context checkpoints. Keep the benchmark lock for one trial at a time. When it finishes, preserve the data even on a retrieval miss. Use the remaining time for confirmation runs and release checks. Follow-up experiments below are a backlog. Checkmarks mean completed work, including experiments that returned a negative result.
+The 32K run completed all 64 batches. Retrieval passed at 2K and 4K and missed at 8K, 16K and 32K. The [results](BENCHMARKS.md) include timing, clock and thermal observations. A checked experiment may have a negative outcome. The follow-up section lists additional work for future idle windows.
 
 ## 1. Protect the current run
 
@@ -15,7 +15,7 @@ Start with the remaining long-context checkpoints. Keep the benchmark lock for o
 - [x] Resume below the configured recovery threshold of 67 °C.
 - [x] Retain the hard stop at 85 °C.
 - [x] Tie the temporary idle inhibitor to the test process.
-- [ ] Verify the inhibitor has released when testing finishes.
+- [x] Verify the inhibitor has released when testing finishes.
 
 ## 2. Record long-context behavior
 
@@ -26,17 +26,17 @@ Start with the remaining long-context checkpoints. Keep the benchmark lock for o
 - [x] Record the 2K target rank.
 - [x] Record the 4K target rank.
 - [x] Record the 8K target rank, including the miss.
-- [ ] Record the 16K target rank.
-- [ ] Record the 32K target rank.
-- [ ] Check that all 64 batches completed in order.
-- [ ] Confirm that all five probes used the same target ID.
-- [ ] Report per-segment prefill speed and total elapsed time.
-- [ ] Report the sampled RSS high-water mark.
-- [ ] Count cooling intervals and estimate paused time.
-- [ ] Check clock behavior on the active cluster.
-- [ ] Separate rising attention costs from possible thermal effects.
-- [ ] Verify power coverage before computing energy efficiency.
-- [ ] Keep unmeasurable energy figures out of performance claims.
+- [x] Record the 16K target rank.
+- [x] Record the 32K target rank.
+- [x] Check that all 64 batches completed in order.
+- [x] Confirm that all five probes used the same target ID.
+- [x] Report per-segment prefill speed and total elapsed time.
+- [x] Report the sampled RSS high-water mark.
+- [x] Count cooling intervals and estimate paused time.
+- [x] Check clock behavior on the active cluster.
+- [x] Check for measured clock reductions as prefill slows and document limits on causal conclusions.
+- [x] Verify power coverage before computing energy efficiency.
+- [x] Keep unmeasurable energy figures out of performance claims.
 
 ## 3. Confirm the CPU recommendation
 
@@ -51,12 +51,12 @@ Start with the remaining long-context checkpoints. Keep the benchmark lock for o
 - [x] Compare Q2_0 with Q8_K activations against upstream.
 - [x] Verify short arithmetic generation under FP16 and Q8 caches.
 - [x] Verify short word recall.
-- [ ] Repeat the closest CPU candidates under comparable conditions.
-- [ ] Compare median speeds and run-to-run spread.
-- [ ] Retain the original path when improvements are inconclusive.
-- [ ] Check the selected release launcher on a fresh prompt.
+- [x] Repeat the closest CPU candidates under comparable conditions.
+- [x] Compare median speeds and run-to-run spread.
+- [x] Keep the original reference path available alongside the selected default.
+- [x] Check the selected release launcher on a fresh prompt.
 - [x] Check invalid thread and step settings.
-- [ ] Check launcher behavior while the benchmark lock is held.
+- [x] Check launcher behavior while the benchmark lock is held.
 
 ## 4. Physical NPU evidence
 
@@ -91,12 +91,12 @@ Start with the remaining long-context checkpoints. Keep the benchmark lock for o
 - [x] Check the public page from an unauthenticated request.
 - [ ] Publish the full context results, including misses.
 - [x] Run Python regression tests.
-- [ ] Check shell syntax and Git whitespace.
-- [ ] Verify the release file list excludes weights, raw traces and SDK files.
+- [x] Check shell syntax and Git whitespace.
+- [x] Verify the release file list excludes weights, raw traces and SDK files.
 - [ ] Verify the remote commit and release tag.
 - [ ] Publish a GitHub source release.
 - [ ] Check that the release links work.
-- [ ] Summarize the fastest supported configuration and remaining risks.
+- [x] Summarize the fastest supported configuration and remaining risks.
 
 ## 6. Follow-up experiments for another idle window
 

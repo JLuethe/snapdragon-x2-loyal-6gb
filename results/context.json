@@ -1,0 +1,61 @@
+{
+  "threads": 6,
+  "kv_q8": true,
+  "target": 94784,
+  "batches": 64,
+  "checkpoints": [
+    {
+      "tokens": 2048,
+      "elapsed_s": 506.261075,
+      "rank": 1,
+      "prediction": 94784,
+      "correct": true,
+      "segment_tok_s": 4.0453
+    },
+    {
+      "tokens": 4096,
+      "elapsed_s": 995.0435,
+      "rank": 1,
+      "prediction": 94784,
+      "correct": true,
+      "segment_tok_s": 4.19
+    },
+    {
+      "tokens": 8192,
+      "elapsed_s": 2050.201076,
+      "rank": 2,
+      "prediction": 357,
+      "correct": false,
+      "segment_tok_s": 3.8819
+    },
+    {
+      "tokens": 16384,
+      "elapsed_s": 4680.638512,
+      "rank": 2,
+      "prediction": 357,
+      "correct": false,
+      "segment_tok_s": 3.1143
+    },
+    {
+      "tokens": 32768,
+      "elapsed_s": 15330.106439,
+      "rank": 2,
+      "prediction": 357,
+      "correct": false,
+      "segment_tok_s": 1.5385
+    }
+  ],
+  "samples": 52034,
+  "peak_rss_kib": 7600884,
+  "peak_c": 75.7,
+  "cooling_pauses": 2,
+  "estimated_paused_s": 43.13,
+  "external_power_samples": 52033,
+  "policy0_active_samples": 51877,
+  "policy0_most_common_khz": [
+    [
+      3609600,
+      51877
+    ]
+  ]
+}

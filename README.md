@@ -1,8 +1,25 @@
 # Loyal 6GB on Snapdragon X2 Elite
 
+**12 CPU threads, 14.03 tokens/s median.** The fused Hadamard path using original LoyalAI weights matched all logits and tokens in three 16-output trials. [See results and limitations](BENCHMARKS.md#release-confirmation).
+
+## Quick start
+
+Download the [ARM64 Linux release](https://github.com/JLuethe/snapdragon-x2-loyal-6gb/releases/latest) and its `SHA256SUMS` into the same folder. The archive contains CPU libraries, the launcher and licenses. Weights download separately. Tested with glibc 2.43 and GCC 16 on the A16. Use the source build if the dynamic loader reports incompatible glibc or libstdc++ versions.
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf loyal-x2-arm64.tar.gz
+cd loyal-x2-arm64
+./loyal "The capital of France is"
+```
+
+The archive requires Bash, Python 3.11+, curl, coreutils, flock and pgrep. Use `--upstream` for the reference implementation or `--q2-match` for the repacked checkpoint. These modes run locally.
+
+## Build from source
+
 Run `./loyal "The capital of France is"` from a checkout on ARM64 Linux. The first invocation downloads the pinned 6.16 GB model and runtime sources, verifies them, builds the CPU libraries and runs the prompt. Install Bash, Python 3.11+, Git, curl, tar, CMake, GNU Make, a C++17 compiler, flock and pgrep first. Use a Snapdragon X2 with dot-product and i8mm support. The hardware tested here is the ASUS Zenbook A16.
 
-This launcher generates raw greedy completions using the original TQ1_0 weights. It defaults to 12 CPU threads and ten output tokens. Set `THREADS` and `STEPS` to change them. Keep the prompt and generation within 512 tokens. Output goes to the terminal and diagnostics go to `~/local-ai/loyal-x2/launcher.log`. The CPU launcher does not require a Qualcomm SDK. Build on an idle device.
+The default launcher generates raw greedy completions using the original TQ1_0 weights and fused Hadamard. It defaults to 12 CPU threads and ten output tokens. Set `THREADS` and `STEPS` to change them. Keep the prompt and generation within 512 tokens. Output goes to the terminal and diagnostics go to `~/local-ai/loyal-x2/launcher.log`. The CPU launcher does not require a Qualcomm SDK. Build on an idle device.
 
 [Read the measured CPU and physical NPU results](BENCHMARKS.md) or [build the CPU and Hexagon runtimes, run the simulator and benchmark on an idle device](EXPERIMENTS.md)
 

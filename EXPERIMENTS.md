@@ -130,3 +130,7 @@ The first command feeds three independent embeddings directly into layer 0's fee
 The harness reconstructs layer 0 with the pinned ggml operators on one CPU thread. It compares each stage with the same graph using standard TQ1_0 projections. Any numerical difference fails the check for paired NEON, fused Hadamard, their combination or `q2-match`. Standard Q2_0 differences are recorded because its activation quantization differs. All variants must produce finite values and execute the expected callbacks.
 
 The A16 [feed-forward results](results/ffn0.csv) and [recurrent results](results/layer0.csv) report changed element counts, maximum absolute error, RMS error and the error vector's L2 norm divided by the reference norm. With attention enabled, standard Q2_0 final residual errors were 0.219%, 0.410% and 0.481% respectively. The four optimized variants matched every measured stage. This test shares graph construction across variants, so it cannot independently validate that construction or establish full-model logit parity.
+
+## Build the CPU release
+
+Run `JOBS=3 ./package.sh` from a source checkout with GNU Make as the CMake generator. This creates a separate build under `$LOYAL_HOME`, compiles the pinned original and experimental libraries, strips local library search paths and packages the CPU launcher. The outputs are `build/loyal-x2-arm64.tar.gz` and `build/SHA256SUMS`. The first line of the build log identifies the retained build directory. The script does not upload anything.

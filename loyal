@@ -2,11 +2,14 @@
 # ARM64 Linux. The first invocation installs the pinned CPU runtime locally.
 set -euo pipefail
 if [[ ${1:-} == --help ]]; then
-    echo 'Usage: THREADS=12 STEPS=10 ./loyal [--q2-match] "prompt"'
+    echo 'Usage: THREADS=12 STEPS=10 ./loyal [--upstream|--q2-match] "prompt"'
     exit 0
 fi
-q2=0
-if [[ ${1:-} == --q2-match ]]; then q2=1; shift; fi
+mode=fwht
+case ${1:-} in
+    --q2-match) mode=q2; shift ;;
+    --upstream) mode=upstream; shift ;;
+esac
 threads=${THREADS:-12}
 steps=${STEPS:-10}
 if [[ ! $threads =~ ^([1-9]|1[0-8])$ || ! $steps =~ ^[1-9][0-9]{0,2}$ ]] || ((steps > 511 || $# > 1)); then
@@ -22,7 +25,7 @@ flock -n 8 || { echo 'A Loyal run is active' >&2; exit 1; }
 unset LOYAL_CONTEXT LOYAL_KV_Q8 LOYAL_PAIR LOYAL_FWHT LOYAL_Q2_MATCH GGML_BACKEND_PATH
 runtime="$LOYAL_HOME/llama.cpp/build"
 model="$LOYAL_HOME/loyal-6gb.gguf"
-if ((q2)); then
+if [[ $mode == q2 ]]; then
     model="$LOYAL_HOME/release/Loyal-6GB-Snapdragon-X2-Q2_0.gguf"
     if [[ ! -s $model ]]; then
         mkdir -p "$LOYAL_HOME/release"
@@ -34,22 +37,32 @@ if ((q2)); then
 elif [[ ! -s $model ]]; then
     ./setup.sh model >&2
 fi
-if [[ ! -s "$runtime/bin/libllama.so.1" ]]; then
-    ./setup.sh runtime >&2
-    cmake --build "$runtime" -j "${JOBS:-1}" --target llama >&2
-fi
-if [[ ! -x "$LOYAL_HOME/trace" || trace.cpp -nt "$LOYAL_HOME/trace" || context.hpp -nt "$LOYAL_HOME/trace" ]]; then
-    python compare.py build >&2
-fi
-export LD_LIBRARY_PATH="$runtime/bin"
-if ((q2)); then
-    overlay="$LOYAL_HOME/experimental/libllama.so.1"
-    if [[ ! -s $overlay || build-cpu.py -nt $overlay || kernels/graph.hpp -nt $overlay || kernels/cpu.hpp -nt $overlay || "$runtime/bin/libllama.so.1" -nt $overlay ]]; then
+if [[ -x ./runtime/trace ]]; then
+    lib="$PWD/runtime"
+    experimental="$lib/experimental"
+    trace="$lib/trace"
+else
+    lib="$runtime/bin"
+    experimental="$LOYAL_HOME/experimental"
+    trace="$LOYAL_HOME/trace"
+    if [[ ! -s "$lib/libllama.so.1" ]]; then
+        ./setup.sh runtime >&2
+        cmake --build "$runtime" -j "${JOBS:-1}" --target llama >&2
+    fi
+    if [[ ! -x $trace || trace.cpp -nt $trace || context.hpp -nt $trace ]]; then
+        python compare.py build >&2
+    fi
+    overlay="$experimental/libllama.so.1"
+    if [[ $mode != upstream && ( ! -s $overlay || build-cpu.py -nt $overlay || kernels/graph.hpp -nt $overlay || kernels/cpu.hpp -nt $overlay || "$lib/libllama.so.1" -nt $overlay ) ]]; then
         python build-cpu.py >&2
     fi
-    export LOYAL_Q2_MATCH=1 LD_LIBRARY_PATH="$LOYAL_HOME/experimental:$LD_LIBRARY_PATH"
 fi
-"$LOYAL_HOME/trace" "$model" /dev/null "${1:-The capital of France is}" "$steps" "$threads" 2>"$LOYAL_HOME/launcher.log" || {
+export LD_LIBRARY_PATH="$lib"
+if [[ $mode != upstream ]]; then
+    export LD_LIBRARY_PATH="$experimental:$lib"
+    if [[ $mode == q2 ]]; then export LOYAL_Q2_MATCH=1; else export LOYAL_FWHT=1; fi
+fi
+"$trace" "$model" /dev/null "${1:-The capital of France is}" "$steps" "$threads" 2>"$LOYAL_HOME/launcher.log" || {
     tail -10 "$LOYAL_HOME/launcher.log" >&2
     exit 1
 }

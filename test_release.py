@@ -1,5 +1,7 @@
 from pathlib import Path
 import io
+import json
+import context_report
 import tempfile
 import struct
 from types import SimpleNamespace
@@ -31,6 +33,26 @@ LOYAL_IO unmap 123 500"""
             f.write_bytes(f.read_bytes()[:-1])
             with self.assertRaises(ValueError):
                 summarize.trace_info(f)
+
+    def test_context_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/'0').mkdir()
+            settings=dict(context=2048,threads=6,kv_q8=True)
+            (folder/'settings.json').write_text(json.dumps(settings))
+            log=folder/'0/cpu.log'
+            log.write_text(''.join(f'LOYAL_CONTEXT {512*i} {10*i} {int(i==4)} 2 42 43\n'
+                                   for i in range(1,5)))
+            samples=[dict(elapsed_s=i,peak_rss_kib=7000,temperatures_c={'cpu':66},paused=i==1,
+                          telemetry={'policy0_khz':1000,'usb_online':1}) for i in range(3)]
+            (folder/'0/cpu.jsonl').write_text(''.join(json.dumps(s)+'\n' for s in samples))
+            report=context_report.report(folder)
+            self.assertEqual(report['estimated_paused_s'],1)
+            self.assertFalse(report['checkpoints'][0]['correct'])
+            self.assertEqual(report['checkpoints'][0]['segment_tok_s'],51.2)
+            log.write_text(log.read_text().splitlines()[0]+'\n')
+            with self.assertRaises(ValueError):
+                context_report.report(folder)
 
     def test_context_cools_and_resumes(self):
         with tempfile.TemporaryDirectory() as tmp:
