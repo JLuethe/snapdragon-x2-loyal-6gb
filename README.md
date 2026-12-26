@@ -6,6 +6,19 @@ CPU experiments on the ASUS Zenbook A16 running ARM64 Linux. The first test chec
 
 The model requires Loyal's [runtime patch](https://huggingface.co/LoyalAI/loyal-6gb/tree/main/runtime). Its explicit-post transform applies signs after the Hadamard operation. The scripts use the pinned upstream llama.cpp revision and check the archive, patch and GGUF against SHA-256 digests.
 
+## A16 results
+
+The 6,163,839,520-byte GGUF passed the publisher's SHA-256 check. All 8,699,904 sampled weights from 1,200 rows across 400 tensors decoded to exactly the same values after repacking.
+
+| ARM CPU dot product | Maximum normalized error |
+| --- | ---: |
+| TQ1_0 × Q8_K | 9.42 × 10⁻⁹ |
+| Q2_0 × Q8_0 | 1.33 × 10⁻⁸ |
+
+The patched runtime also initialized a 512-token CPU context in simulation mode. It reported 64 active layers, 26,895,998,464 parameters and 248,320 vocabulary entries. The prompt tokenized to five tokens.
+
+These are correctness checks on one CPU core. Generation speed and full-model output remain untested.
+
 ## Reproduce the CPU checks
 
 Use an ARMv8.7-A or newer Linux CPU with dot product and i8mm, a recent C++ compiler, CMake, Make, Git, curl, tar, coreutils and util-linux. Allow 10 GB of free disk space. Files go under `~/local-ai/loyal-x2` by default. Set `LOYAL_HOME` to use a different absolute path.
@@ -20,6 +33,10 @@ Setup uses one build job and a 20 MiB/s download cap. Override with `JOBS` and `
 The probe reads the first, middle and last row of each ternary tensor. It expands each row to floats, repacks it in memory and checks every decoded value for equality. It also runs both CPU dot products using deterministic inputs. TQ1_0 uses Q8_K activations and Q2_0 uses Q8_0. Each reference uses its own unpacked activation values. The reported error is the absolute difference divided by the larger of one and the sum of absolute products. The threshold is 1e-5.
 
 The probe skips the model graph, including Hadamard transforms and recurrent layers. It produces no converted checkpoint. Passing the probe cannot establish token parity or generation speed.
+
+## Check the patched runtime
+
+Run `./preflight.sh` to build the llama library and check model metadata, tokenize a short prompt and initialize a 512-token CPU context with batch size 32. The runtime uses `no_alloc` to simulate model buffer allocations. This checks graph setup without running a forward pass.
 
 ## Full-model smoke test
 
