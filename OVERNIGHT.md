@@ -55,7 +55,7 @@ Start with the remaining long-context checkpoints. Keep the benchmark lock for o
 - [ ] Compare median speeds and run-to-run spread.
 - [ ] Retain the original path when improvements are inconclusive.
 - [ ] Check the selected release launcher on a fresh prompt.
-- [ ] Check invalid thread and step settings.
+- [x] Check invalid thread and step settings.
 - [ ] Check launcher behavior while the benchmark lock is held.
 
 ## 4. Physical NPU evidence
@@ -85,12 +85,12 @@ Start with the remaining long-context checkpoints. Keep the benchmark lock for o
 - [x] Document the selected CPU configuration.
 - [x] Add a one-command installer and launcher.
 - [x] Document the SDK-free CPU path.
-- [ ] Publish a Hugging Face project page.
-- [ ] Link the original LoyalAI checkpoint.
-- [ ] Link the benchmark tables and source code.
-- [ ] Check the public page from an unauthenticated request.
+- [x] Publish a Hugging Face project page.
+- [x] Link the original LoyalAI checkpoint.
+- [x] Link the benchmark tables and source code.
+- [x] Check the public page from an unauthenticated request.
 - [ ] Publish the full context results, including misses.
-- [ ] Run Python regression tests.
+- [x] Run Python regression tests.
 - [ ] Check shell syntax and Git whitespace.
 - [ ] Verify the release file list excludes weights, raw traces and SDK files.
 - [ ] Verify the remote commit and release tag.

@@ -12,6 +12,8 @@ CPU and Hexagon v81 experiments on the ASUS Zenbook A16 running ARM64 Linux. The
 
 The model requires Loyal's [runtime patch](https://huggingface.co/LoyalAI/loyal-6gb/tree/main/runtime). Its explicit-post transform applies signs after the Hadamard operation. The scripts use the pinned upstream llama.cpp revision and check the archive, patch and GGUF against SHA-256 digests.
 
+[Hugging Face project page](https://huggingface.co/Jpluethe/Loyal-6GB-Snapdragon-X2-GGUF) · [Overnight checklist](OVERNIGHT.md)
+
 ## Hexagon v81 integration
 
 The ARM plugin and dedicated DSP library built on the A16. The host solver accepted all 400 ternary matrix shapes for batches of 1, 5 and 512 tokens with simulated resources. Qualcomm’s v81 simulator matched 345 reference outputs across 20 synthetic shapes and passed two 512-weight slices from Loyal. It also checked malformed descriptors, insufficient scratch space and rounding.
