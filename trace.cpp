@@ -1,0 +1,82 @@
+#include <dlfcn.h>
+#include <cstdlib>
+#include "llama.h"
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <stdexcept>
+
+// Each record contains the greedy token and the complete vocabulary logits.
+// Both executions feed back their own top choice. Compare only equal prefixes.
+int main(int argc, char **argv) try {
+    if (argc != 6)
+        return 2;
+    llama_backend_init();
+    auto mp = llama_model_default_params();
+    mp.n_gpu_layers = 0;
+    auto *m = llama_model_load_from_file(argv[1], mp);
+    if (!m)
+        return 1;
+    auto cp = llama_context_default_params();
+    cp.n_ctx = 512;
+    cp.n_batch = cp.n_ubatch = 512;
+    cp.n_threads = cp.n_threads_batch = std::stoi(argv[5]);
+    auto *ctx = llama_init_from_model(m, cp);
+    if (!ctx)
+        return 1;
+    auto *v = llama_model_get_vocab(m);
+    std::string prompt = argv[3];
+    int steps = std::stoi(argv[4]);
+    std::vector<llama_token> tokens(512);
+    int n = llama_tokenize(v, prompt.data(), prompt.size(), tokens.data(), tokens.size(), true, false);
+    if (n <= 0 || steps <= 0 || n + steps > 512)
+        throw std::runtime_error("invalid prompt or generation length");
+    std::ofstream out(argv[2], std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    int32_t size = llama_vocab_n_tokens(v);
+    out.write((char *)&size, 4);
+    auto *batch = llama_batch_ext_init(ctx);
+    int position = 0;
+    for (int i = 0; i < steps; i++) {
+        llama_batch_ext_clear(batch);
+        for (int j = 0; j < n; ++j) {
+            int id = llama_batch_ext_add_token(batch, 0, tokens[j]);
+            llama_pos pos = position++;
+            llama_batch_ext_set_pos(batch, id, &pos);
+        }
+        llama_batch_ext_set_output_logits(batch, n - 1, true);
+        if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0)
+            throw std::runtime_error("decode failed");
+        auto *scores = llama_get_logits_ith(ctx, -1);
+        if (!scores)
+            return 1;
+        for (int j = 0; j < size; j++)
+            if (!std::isfinite(scores[j]))
+                throw std::runtime_error("invalid logits");
+        tokens[0] = std::max_element(scores, scores + size) - scores;
+        out.write((char *)tokens.data(), 4);
+        out.write((char *)scores, 4 * size);
+        if (llama_vocab_is_eog(v, tokens[0]))
+            break;
+        n = 1;
+    }
+    out.close();
+    unsigned required = 0;
+    if (std::getenv("LOYAL_PAIR") && std::string(std::getenv("LOYAL_PAIR"))=="1") required |= 1;
+    if (std::getenv("LOYAL_FWHT") && std::string(std::getenv("LOYAL_FWHT"))=="1") required |= 2;
+    if (required) {
+        auto executed = reinterpret_cast<unsigned(*)()>(dlsym(RTLD_DEFAULT,"loyal_executed"));
+        if (!executed || (executed() & required) != required)
+            throw std::runtime_error("requested CPU kernel did not execute");
+    }
+    llama_batch_ext_free(batch);
+    llama_free(ctx);
+    llama_model_free(m);
+    llama_backend_free();
+    return 0;
+} catch (const std::exception &e) {
+    fprintf(stderr, "%s\n", e.what());
+    return 1;
+}

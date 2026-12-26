@@ -3,3 +3,4 @@
 *.log
 /build/
 /llama.cpp/
+__pycache__/

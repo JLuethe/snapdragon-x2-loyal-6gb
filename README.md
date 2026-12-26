@@ -1,8 +1,10 @@
 # Loyal 6GB on Snapdragon X2 Elite
 
+[Conversion, CPU kernels, Hexagon simulator, mapping policy and validation](EXPERIMENTS.md)
+
 CPU experiments on the ASUS Zenbook A16 running ARM64 Linux. The first test checks whether the [Femto Mini](https://github.com/JLuethe/snapdragon-x2-femto-mini) two-bit repacking approach preserves sampled Loyal weights and whether both ARM dot products agree with scalar calculations.
 
-[Loyal 6GB](https://huggingface.co/LoyalAI/loyal-6gb) uses dense Qwen35 projections. Its 400 TQ1_0 tensors hold 24,326,963,200 weights. Each 54-byte block stores 256 weights. Four Q2_0 blocks store those same 256 positions in 72 bytes. Converting those tensors alone would increase the file from 6.16 GB to about 7.87 GB.
+[Loyal 6GB](https://huggingface.co/LoyalAI/loyal-6gb) uses dense Qwen35 projections. Its 400 TQ1_0 tensors hold 24,326,963,200 weights. Each 54-byte block stores 256 weights. Four Q2_0 blocks store those same 256 positions in 72 bytes. The streaming converter produced a 7,874,329,120-byte GGUF from the 6.16 GB original. All 24,326,963,200 decoded ternary weights matched before writing. The patched runtime recognized all 400 Q2_0 tensors and initialized a CPU context in simulation mode.
 
 The model requires Loyal's [runtime patch](https://huggingface.co/LoyalAI/loyal-6gb/tree/main/runtime). Its explicit-post transform applies signs after the Hadamard operation. The scripts use the pinned upstream llama.cpp revision and check the archive, patch and GGUF against SHA-256 digests.
 
@@ -21,7 +23,7 @@ These are correctness checks on one CPU core. Generation speed and full-model ou
 
 ## Reproduce the CPU checks
 
-Use an ARMv8.7-A or newer Linux CPU with dot product and i8mm, a recent C++ compiler, CMake, Make, Git, curl, tar, coreutils and util-linux. Allow 10 GB of free disk space. Files go under `~/local-ai/loyal-x2` by default. Set `LOYAL_HOME` to use a different absolute path.
+Use an ARMv8.7-A or newer Linux CPU with dot product and i8mm, a recent C++ compiler, CMake, Make, Git, curl, tar, coreutils and util-linux. Allow 10 GB of free disk space for the original or 20 GB for both checkpoints. Files go under `~/local-ai/loyal-x2` by default. Set `LOYAL_HOME` to use a different absolute path.
 
 ```sh
 ./setup.sh

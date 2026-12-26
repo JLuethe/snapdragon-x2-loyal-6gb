@@ -1,0 +1,46 @@
+--- a/ggml-hexagon.cpp
++++ b/ggml-hexagon.cpp
+@@ -466,6 +466,7 @@
+ struct ggml_hexagon_shared_buffer {
+     ggml_hexagon_session *                     sess;
+     std::shared_ptr<ggml_hexagon_rpcmem_block> mem;
++    uint64_t last_used = 0;
+     bool     mapped;
+     bool     pinned;
+     bool     extended;
+@@ -1425,7 +1426,7 @@
+         b.size  = sbuf->size();
+         b.flags = sbuf->extended ? HTP_BUF_EXTENDED : 0;
+
+-        if (!sbuf->extended) {
++        if (!sbuf->extended || getenv("LOYAL_RESIDENT")) {
+             b_vmem += b.size;
+         }
+
+@@ -1548,7 +1549,7 @@
+                 if (n_seen_bufs < HTP_OP_MAX_BUFS) {
+                     seen_bufs[n_seen_bufs++] = fd;
+                 }
+-                if (!sbuf->extended) {
++                if (!sbuf->extended || getenv("LOYAL_RESIDENT")) {
+                     extra_vmem += sbuf->size();
+                 }
+                 extra_bufs += 1;
+@@ -2111,7 +2112,17 @@
+     this->enqueue_op(ar_node, /*fusable=*/ true);
+ }
+
++#include "resident.hpp"
+ void ggml_hexagon_session::mmap_buffers() {
++    if (getenv("LOYAL_RESIDENT")) {
++        if (!mdev.sessions.empty() || !cloned_buffers.empty() || mdev.count > 1)
++            throw std::runtime_error("LOYAL_RESIDENT requires a single HTP session");
++        loyal::resident<ggml_hexagon_shared_buffer>(
++            buffers, max_vmem, batch_req_seq.load()+1,
++            [&](auto *b){ return op_batch->find_buffer(b->fd()) >= 0; },
++            [&]{ flush_pending(true); });
++        return;
++    }
+     auto collect_session = [](ggml_hexagon_session * sess, std::unordered_set<ggml_hexagon_shared_buffer *> & unmapped) {
+         for (auto * sbuf : sess->buffers) {
+             if (!sbuf->mapped) {
