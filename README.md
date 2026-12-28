@@ -1,5 +1,7 @@
 # Loyal 6GB on Snapdragon X2 Elite
 
+[![Loyal 6GB with Fetch. Ternary weights compress a 26.9B parameter model to 6.16 GB. The graphic explains hybrid attention, Hadamard transforms and the Snapdragon X2 CPU implementation.](assets/Loyal-6GB-Fetch-v3.png)](assets/Loyal-6GB-Fetch-v3.png)
+
 **12 CPU threads, 14.03 tokens/s median.** The fused Hadamard path using original LoyalAI weights matched all logits and tokens in three 16-output trials. [See results and limitations](BENCHMARKS.md#release-confirmation).
 
 ## Quick start
